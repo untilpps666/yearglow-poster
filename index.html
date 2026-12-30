@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>YearGlow · 2026 我的年度高光海报生成器</title>
+<meta name="description" content="填几个高光时刻，60 秒生成一张能发小红书和朋友圈的年度高光海报。单文件、零依赖、离线可用，数据只存本地。">
+<!--
+  YearGlow v1.0.0 · MIT License
+  Turn your year into a shareable highlight poster in 60 seconds.
+  性能预算：无粒子/无 WebGL；动画仅 transform/opacity 且元素 ≤6；导出画布固定 1080×1440；
+  提供「流畅模式」关闭动画，并尊重 prefers-reduced-motion。文案由本地规则引擎生成，不联网、不上传。
+-->
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --ink:#221a33;--muted:#6f6785;--line:#e9e2f5;--card:#ffffff;
+  --brand:#ff5c39;--brand2:#7c3aed;--ok:#0e9f6e;--err:#e0245e;
+  --shadow:0 18px 44px rgba(60,30,120,.14);
+}
+html{scroll-behavior:smooth}
+body{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;color:var(--ink);
+  background:
+   radial-gradient(720px 420px at 8% -6%,#ffe3d3 0,transparent 60%),
+   radial-gradient(820px 480px at 102% 4%,#e3dcff 0,transparent 60%),
+   radial-gradient(640px 420px at 50% 112%,#d9f7ea 0,transparent 60%),
+   #fbf8ff;min-height:100vh}
+a{color:var(--brand2)}
+header.top{max-width:1240px;margin:0 auto;padding:26px 20px 6px;display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;justify-content:space-between}
+.logo{font-size:34px;font-weight:900;letter-spacing:-.5px}
+.logo .glow{background:linear-gradient(92deg,#ff5c39,#ff2e88 45%,#7c3aed);-webkit-background-clip:text;background-clip:text;color:transparent}
+.logo small{display:block;font-size:14px;font-weight:600;color:var(--muted);letter-spacing:2px;margin-top:2px}
+.top .badges{display:flex;gap:8px;flex-wrap:wrap}
+.pill{font-size:12.5px;font-weight:700;padding:6px 12px;border-radius:999px;background:#fff;border:1.5px solid var(--line)}
+.pill.hot{background:var(--ink);color:#fff;border-color:var(--ink)}
+main{max-width:1240px;margin:0 auto;padding:16px 20px 60px;display:grid;grid-template-columns:minmax(360px,500px) 1fr;gap:26px;align-items:start}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+.panel{background:var(--card);border:1.5px solid var(--line);border-radius:22px;box-shadow:var(--shadow);padding:20px}
+.panel h2{font-size:16px;font-weight:900;display:flex;align-items:center;gap:8px;margin:18px 0 12px}
+.panel h2:first-child{margin-top:0}
+.step{width:24px;height:24px;border-radius:8px;background:linear-gradient(135deg,#ff5c39,#ff2e88);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:13px;flex:none}
+label.f{display:block;font-size:13px;font-weight:700;color:var(--muted);margin:10px 0 5px}
+input[type=text],select,textarea{width:100%;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;font:inherit;font-size:14.5px;background:#fdfbff;color:var(--ink);outline:none;transition:border-color .15s,box-shadow .15s}
+input[type=text]:focus,select:focus,textarea:focus{border-color:#ff8a70;box-shadow:0 0 0 3px rgba(255,92,57,.16)}
+textarea{resize:vertical;min-height:64px}
+.row{display:flex;gap:10px}.row>*{flex:1;min-width:0}
+.btn{appearance:none;border:none;cursor:pointer;font:inherit;font-weight:800;border-radius:14px;padding:12px 16px;font-size:15px;transition:transform .12s,filter .12s,box-shadow .12s}
+.btn:active{transform:scale(.97)}
+.btn.primary{background:linear-gradient(92deg,#ff5c39,#ff2e88 55%,#7c3aed);color:#fff;box-shadow:0 10px 24px rgba(255,46,136,.35);width:100%;font-size:16.5px;padding:15px}
+.btn.primary:hover{filter:brightness(1.07)}
+.btn.ghost{background:#f4efff;color:var(--brand2);border:1.5px solid #e0d4ff}
+.btn.ghost:hover{background:#eadfff}
+.btn.mini{padding:7px 12px;font-size:13px;border-radius:10px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.presets{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.preset{border:1.5px solid var(--line);background:#fdfbff;border-radius:14px;padding:10px 4px;cursor:pointer;font:inherit;font-weight:800;font-size:13.5px;color:var(--ink);transition:all .15s}
+.preset:hover{border-color:#ffb59f;transform:translateY(-2px)}
+.preset span{display:block;font-size:11px;color:var(--muted);font-weight:600;margin-top:2px}
+.themes{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.theme{height:52px;border-radius:14px;cursor:pointer;border:3px solid transparent;position:relative;transition:transform .15s}
+.theme:hover{transform:translateY(-2px) rotate(-1deg)}
+.theme.on{border-color:var(--ink)}
+.theme i{position:absolute;left:0;right:0;bottom:4px;text-align:center;font-style:normal;font-size:10.5px;font-weight:800;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.35)}
+.hl-item{border:1.5px dashed #e0d4ff;border-radius:14px;padding:10px;margin-bottom:10px;background:#fdfbff}
+.hl-item .row{align-items:center}
+.hl-num{flex:none;width:26px;height:26px;border-radius:50%;background:var(--ink);color:#fff;font-weight:900;font-size:13px;display:flex;align-items:center;justify-content:center}
+.icon-btn{flex:none;width:32px;height:32px;border-radius:10px;border:1.5px solid var(--line);background:#fff;cursor:pointer;font-size:15px;color:var(--muted)}
+.icon-btn:hover{color:var(--err);border-color:#ffc2d4}
+.hint{font-size:12.5px;color:var(--muted);line-height:1.6}
+.switch-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;font-size:13.5px;font-weight:700}
+.switch{position:relative;width:48px;height:27px;flex:none}
+.switch input{opacity:0;width:100%;height:100%;position:absolute;cursor:pointer;margin:0;z-index:2}
+.switch em{position:absolute;inset:0;background:#ddd3f2;border-radius:999px;transition:background .2s}
+.switch em:after{content:"";position:absolute;top:3px;left:3px;width:21px;height:21px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 2px 6px rgba(0,0,0,.2)}
+.switch input:checked+em{background:var(--ok)}
+.switch input:checked+em:after{transform:translateX(21px)}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+#shareBox{display:none;margin-top:12px}
+#shareBox textarea{min-height:118px;font-size:13.5px;line-height:1.7}
+.history{margin-top:6px}
+.hist-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1.5px solid var(--line);border-radius:14px;margin-bottom:8px;background:#fdfbff}
+.hist-dot{width:34px;height:34px;border-radius:10px;flex:none}
+.hist-item b{font-size:14px;display:block}
+.hist-item small{color:var(--muted);font-size:12px}
+.empty{border:1.5px dashed var(--line);border-radius:14px;padding:16px;text-align:center;color:var(--muted);font-size:13.5px}
+#toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,80px);background:var(--ink);color:#fff;font-weight:700;font-size:14.5px;padding:13px 22px;border-radius:999px;box-shadow:0 16px 40px rgba(0,0,0,.3);transition:transform .3s cubic-bezier(.2,1.4,.4,1);z-index:99;max-width:92vw;text-align:center}
+#toast.show{transform:translate(-50%,0)}
+#toast.err{background:var(--err)}
+/* ---------- poster ---------- */
+.stage{position:sticky;top:18px}
+@media(max-width:900px){.stage{position:static}}
+.poster-wrap{display:flex;flex-direction:column;align-items:center;gap:14px}
+.poster{position:relative;width:min(540px,100%);aspect-ratio:3/4;border-radius:28px;overflow:hidden;color:#fff;
+  box-shadow:0 34px 80px rgba(50,20,110,.35),0 4px 18px rgba(50,20,110,.2);isolation:isolate;
+  padding:6.5% 8% 5.5%;display:flex;flex-direction:column;container-type:inline-size}
+.poster .bg{position:absolute;inset:0;z-index:-3}
+.blob{position:absolute;border-radius:50%;z-index:-2;opacity:.55;will-change:transform}
+.blob.b1{width:62%;aspect-ratio:1;right:-24%;top:-18%;background:radial-gradient(circle at 35% 35%,rgba(255,255,255,.85),rgba(255,255,255,0) 65%)}
+.blob.b2{width:78%;aspect-ratio:1;left:-34%;bottom:-30%;background:radial-gradient(circle at 60% 40%,rgba(255,255,255,.5),rgba(255,255,255,0) 65%)}
+.ring{position:absolute;border:2px dashed rgba(255,255,255,.5);border-radius:50%;z-index:-1}
+.ring.r1{width:34%;aspect-ratio:1;right:-10%;top:26%}
+.ring.r2{width:18%;aspect-ratio:1;left:4%;top:12%}
+.spark{position:absolute;z-index:0;font-weight:900;text-shadow:0 2px 14px rgba(255,255,255,.8)}
+@keyframes floaty{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-12px) rotate(8deg)}}
+@keyframes drift{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(-3%,4%) scale(1.06)}}
+.anim .blob{animation:drift 11s ease-in-out infinite}
+.anim .spark{animation:floaty 4.5s ease-in-out infinite}
+.anim .spark.s2{animation-delay:-1.6s}.anim .spark.s3{animation-delay:-3s}
+@media(prefers-reduced-motion:reduce){.anim .blob,.anim .spark{animation:none}}
+.poster .topline{display:flex;justify-content:space-between;align-items:center;font-weight:900;letter-spacing:3px;font-size:clamp(11px,2.4vw,14px)}
+.poster .topline .yr{background:rgba(255,255,255,.22);border:1.5px solid rgba(255,255,255,.55);padding:5px 13px;border-radius:999px;backdrop-filter:none}
+.poster .who{margin-top:4.5%;font-size:3.6cqw;font-weight:700;opacity:.95}
+.poster h1{font-size:8.4cqw;line-height:1.18;font-weight:900;letter-spacing:.5px;margin-top:1.5%;text-shadow:0 4px 26px rgba(0,0,0,.18);word-break:break-word}
+.chips{display:flex;flex-wrap:wrap;gap:9px;margin-top:3.6%}
+.chip{background:#fff;font-weight:900;font-size:3cqw;padding:1.3cqw 3cqw;border-radius:999px;box-shadow:0 6px 16px rgba(0,0,0,.18)}
+.chip:nth-child(1){transform:rotate(-3deg)}.chip:nth-child(2){transform:rotate(2deg) translateY(3px)}.chip:nth-child(3){transform:rotate(-1.5deg)}
+.highlights{margin-top:4.2%;display:flex;flex-direction:column;gap:2cqw;flex:1;min-height:0}
+.hl-card{display:flex;gap:12px;align-items:center;flex:1;min-height:0;background:rgba(255,255,255,.16);border:1.5px solid rgba(255,255,255,.4);border-radius:18px;padding:2cqw 3cqw}
+.hl-card .n{flex:none;width:30px;height:30px;border-radius:10px;background:#fff;font-weight:900;display:flex;align-items:center;justify-content:center;font-size:15px}
+.hl-card b{font-size:3.7cqw;display:block;line-height:1.3}
+.hl-card p{font-size:2.8cqw;opacity:.92;line-height:1.45;margin-top:2px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:3.6%}
+.stat{text-align:center;background:rgba(0,0,0,.14);border:1.5px solid rgba(255,255,255,.32);border-radius:18px;padding:11px 4px 9px}
+.stat b{font-size:6cqw;font-weight:900;display:block;line-height:1.05}
+.stat span{font-size:2.6cqw;opacity:.92;font-weight:700}
+.poster .foot{padding-top:3.6%}
+.wish{display:flex;align-items:center;gap:12px;background:#fff;border-radius:18px;padding:2.4cqw 3cqw;box-shadow:0 12px 28px rgba(0,0,0,.2)}
+.wish .arr{flex:none;font-weight:900;font-size:clamp(13px,3vw,16px);padding:6px 11px;border-radius:10px;color:#fff}
+.wish p{font-weight:800;font-size:3.3cqw;line-height:1.4}
+.poster .brandline{display:flex;justify-content:space-between;margin-top:12px;font-size:11.5px;font-weight:700;letter-spacing:2px;opacity:.9}
+#photoImg{position:absolute;top:13%;right:7%;width:21%;aspect-ratio:1;object-fit:cover;border-radius:50%;border:4px solid #fff;box-shadow:0 14px 34px rgba(0,0,0,.3);display:none;transform:rotate(4deg)}
+.stage .under{width:min(540px,100%);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.poster.compact h1{font-size:7.2cqw}
+.poster.compact .hl-card b{font-size:3.3cqw}
+.poster.compact .hl-card p{font-size:2.5cqw}
+.poster.compact .stat b{font-size:5.2cqw}
+footer{max-width:1240px;margin:0 auto;padding:0 20px 44px;color:var(--muted);font-size:13px;line-height:1.8}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="logo">Year<span class="glow">Glow</span><small>2026 · 我的年度高光</small></div>
+  <div class="badges">
+    <span class="pill hot">60 秒出图</span><span class="pill">3:4 小红书尺寸</span>
+    <span class="pill">零依赖 · 离线可用</span><span class="pill">数据只存本地</span>
+  </div>
+</header>
+
+<main>
+  <section class="panel" aria-label="编辑区">
+    <h2><span class="step">0</span>先玩一把：一键示例</h2>
+    <div class="presets" id="presets"></div>
+    <p class="hint" style="margin-top:8px">示例是虚构人物，点一下就能看到完整效果，再改成你自己的。</p>
+
+    <h2><span class="step">1</span>你是谁，今年什么味儿</h2>
+    <div class="row">
+      <div><label class="f" for="nick">昵称</label><input type="text" id="nick" maxlength="12" placeholder="比如：小满"></div>
+      <div><label class="f" for="tone">文案语气</label>
+        <select id="tone"><option value="genki">元气满满</option><option value="gentle">温柔治愈</option><option value="cool">酷飒拽姐/哥</option><option value="poetic">文艺青年</option></select></div>
+    </div>
+    <label class="f" for="headline">海报主标题（可手改，或让文案引擎换一句）</label>
+    <div class="row">
+      <input type="text" id="headline" maxlength="30" placeholder="今年，我把日子过成了想要的样子">
+      <button class="btn ghost mini" id="regen" style="flex:none" title="本地文案引擎，根据关键词和语气生成">换一句 ✦</button>
+    </div>
+    <label class="f">年度关键词（3 个，会变成贴纸）</label>
+    <div class="row">
+      <input type="text" class="kw" maxlength="6" placeholder="勇敢"><input type="text" class="kw" maxlength="6" placeholder="出发">
+      <input type="text" class="kw" maxlength="6" placeholder="搞钱"><button class="icon-btn" id="kwDice" title="随机灵感词" style="align-self:center">⚄</button>
+    </div>
+
+    <h2><span class="step">2</span>今年的高光时刻（最多 4 个）</h2>
+    <div id="hlList"></div>
+    <div class="row">
+      <button class="btn ghost mini" id="addHl">＋ 加一个高光</button>
+      <button class="btn ghost mini" id="hlDice">⚄ 没灵感？抽一条</button>
+    </div>
+
+    <h2><span class="step">3</span>数据徽章（数字最有说服力）</h2>
+    <div id="statList"></div>
+
+    <h2><span class="step">4</span>明年想怎样 + 照片</h2>
+    <label class="f" for="wish">2027 的一句话愿望</label>
+    <input type="text" id="wish" maxlength="34" placeholder="比如：去看一次极光，顺便把存款翻个倍">
+    <label class="f" for="photo">加一张照片（可选，只在本机处理，不上传）</label>
+    <div class="row">
+      <input type="file" id="photo" accept="image/*" style="flex:1;font-size:13.5px;padding:8px 0">
+      <button class="btn ghost mini" id="photoClear" style="flex:none;display:none">移除照片</button>
+    </div>
+
+    <h2><span class="step">5</span>选个主题色</h2>
+    <div class="themes" id="themes"></div>
+    <div class="switch-row"><span>流畅模式（关动画，低配/省电）</span>
+      <span class="switch"><input type="checkbox" id="smooth"><em></em></span></div>
+
+    <h2><span class="step">6</span>出图！</h2>
+    <button class="btn primary" id="exportBtn">导出海报 PNG（1080 × 1440）</button>
+    <div class="actions">
+      <button class="btn ghost" id="shareBtn">生成分享文案</button>
+      <button class="btn ghost" id="saveBtn">保存到我的历史</button>
+    </div>
+    <div id="shareBox">
+      <label class="f" for="shareText">小红书 / 朋友圈文案（可改）</label>
+      <textarea id="shareText"></textarea>
+      <button class="btn ghost mini" id="copyShare" style="margin-top:8px">一键复制文案</button>
+    </div>
+
+    <h2><span class="step">♥</span>我的历史海报</h2>
+    <div class="history" id="history"></div>
+  </section>
+
+  <section class="stage" aria-label="预览区">
+    <div class="poster-wrap">
+      <div class="poster anim" id="poster">
+        <div class="bg" id="posterBg"></div>
+        <div class="blob b1"></div><div class="blob b2"></div>
+        <div class="ring r1"></div><div class="ring r2"></div>
+        <span class="spark" style="top:9%;left:6%;font-size:26px">✦</span>
+        <span class="spark s2" style="top:34%;right:5%;font-size:20px">✦</span>
+        <span class="spark s3" style="bottom:24%;left:4%;font-size:17px">✦</span>
+        <img id="photoImg" alt="你的照片">
+        <div class="topline"><span class="yr">2026</span><span>YEAR IN REVIEW</span></div>
+        <div class="who" id="pWho">小满的年度高光</div>
+        <h1 id="pHeadline">今年，我把日子过成了想要的样子</h1>
+        <div class="chips" id="pChips"></div>
+        <div class="highlights" id="pHighlights"></div>
+        <div class="stats" id="pStats"></div>
+        <div class="foot">
+          <div class="wish"><span class="arr" id="wishArr">2027 →</span><p id="pWish">去看一次极光，顺便把存款翻个倍</p></div>
+          <div class="brandline"><span>YEAR GLOW</span><span id="pDate"></span></div>
+        </div>
+      </div>
+      <div class="under">
+        <span class="hint">实时预览 · 导出为 1080×1440 高清 PNG</span>
+        <span class="hint" id="perfNote"></span>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <b>怎么用：</b>选个示例或直接填 → 右边实时预览 → 导出 PNG 发小红书/朋友圈，再配上自动生成的分享文案。<br>
+  <b>隐私：</b>所有内容和照片只在你的浏览器里处理，历史记录存在本机 localStorage，不联网、不上传。文案由本地规则引擎生成，不是云端 AI。<br>
+  <b>YearGlow v1.0.0 · MIT</b> — 免费版含 6 套主题与全部功能；Pro 版设想（假设）：更多主题包、去品牌字、长图拼图、年度视频版。
+</footer>
+<div id="toast" role="status"></div>
+
+<script>
+"use strict";
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const THEMES=[
+ {id:"sunset",name:"奶油落日",c1:"#ff8a3d",c2:"#ff2e88",c3:"#7c3aed",ink:"#c2185b"},
+ {id:"soda",name:"薄荷苏打",c1:"#00c9a7",c2:"#00a8e8",c3:"#4361ee",ink:"#0077b6"},
+ {id:"grape",name:"葡萄汽水",c1:"#9d4edd",c2:"#5a189a",c3:"#10002b",ink:"#7b2cbf"},
+ {id:"neon",name:"夜空霓虹",c1:"#0f2027",c2:"#203a43",c3:"#2c5364",ink:"#0e7490",accent:"#22d3ee"},
+ {id:"sakura",name:"樱花奶盖",c1:"#ff6b9d",c2:"#d65db1",c3:"#845ec2",ink:"#c2185b"},
+ {id:"matcha",name:"抹茶拿铁",c1:"#3d9970",c2:"#2e8b57",c3:"#134e5e",ink:"#1e6b3a"}
+];
+const PRESETS=[
+ {label:"学生党",sub:"上岸版",data:{nick:"小满",tone:"genki",headline:"今年，我把日子过成了想要的样子",kw:["勇敢","出发","上岸"],
+  hl:[["考研上岸！","查到分数那天，在图书馆门口哭了五分钟"],["第一次独自旅行","一个人去了大理，看了洱海的日出"],["学会了游泳","从怕水到能游 1000 米，只用了两个月"]],
+  stats:[["23","读完的书"],["186","学习打卡天"],["5","去过的城市"]],wish:"去看一次极光，顺便把存款翻个倍",theme:"sunset"}},
+ {label:"打工人",sub:"逆袭版",data:{nick:"阿哲",tone:"cool",headline:"这一年，我没白熬",kw:["搞钱","升职","自律"],
+  hl:[["升职加薪","带的小项目拿了部门第一"],["跑完半马","从跑 3 公里喘到 21 公里完赛"],["副业第一单","把手艺变成了真金白银"]],
+  stats:[["312","运动公里数"],["48","加班的夜晚"],["1","次说走就走"]],wish:"收入再涨 30%，周末坚决不看工作群",theme:"neon"}},
+ {label:"旅行者",sub:"在路上",data:{nick:"Mia",tone:"poetic",headline:"世界很大，我又多看了一点",kw:["远方","山海","自由"],
+  hl:[["登顶雪山","在海拔 4680 米看了日照金山"],["住进渔村","跟渔民出海，看了凌晨的海"],["拍下银河","第一次用相机留住满天星"]],
+  stats:[["9","去过的城市"],["12480","飞行公里"],["365","张精选照片"]],wish:"去南半球过一次夏天",theme:"soda"}},
+ {label:"创作者",sub:"出圈版",data:{nick:"桃子",tone:"gentle",headline:"慢慢来，也是一种快",kw:["创作","坚持","被看见"],
+  hl:[["第一条爆款","一条视频被 10 万人看见"],["坚持日更","连续更新 200 天没断"],["办了小展","把画挂在了咖啡馆的墙上"]],
+  stats:[["200","更新天数"],["86","幅新作品"],["12000","新增粉丝"]],wish:"出一本自己的小画册",theme:"sakura"}}
+];
+const HEADLINES={
+ genki:["今年，我把日子过成了想要的样子","这一年，{k}让我闪闪发光","不服输的一年，赢麻了","2026，我超棒的！","把{ k }写进生活里，真的会发光"],
+ gentle:["慢慢来，也是一种快","这一年，谢谢自己没有放弃","日子平淡，但我认真活过","{k}，是今年最温柔的答案","把生活过成自己喜欢的模样"],
+ cool:["这一年，我没白熬","别问，问就是在变强","{k}，是我今年的勋章","闷声干大事的一年","我的人生，我说了算"],
+ poetic:["世界很大，我又多看了一点","这一年，山海与我都有交代","{k}如风，吹过我的 2026","把星辰装进口袋的一年","岁月不声不响，我自有回响"]};
+const KW_POOL=["勇敢","出发","搞钱","上岸","自由","自律","热爱","成长","远方","坚持","突破","治愈","闪耀","独立","热血","松弛","清醒","浪漫","无畏","丰盛"];
+const HL_POOL=[["第一次独自旅行","一个人出发，世界比想象中温柔"],["学会了新技能","从零开始，居然真的做到了"],["和家人去了远方","陪伴是最长情的告白"],["坚持运动 100 天","身体和心情一起变好了"],["换了新工作","跳出舒适区，心跳加速"],["读完一本大部头","合上书那一刻，满满成就感"],["交到新朋友","有些人出现，就是礼物"],["存下第一笔钱","安全感是自己给的"],["看了一场演唱会","现场的感动，耳机里没有"],["搬进了新家","一点点把日子过成喜欢的样子"]];
+let state={theme:"sunset",photo:null};
+let toastTimer;
+function toast(msg,err){const t=$("#toast");t.textContent=msg;t.className="show"+(err?" err":"");clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.className="",2600)}
+function esc(s){return String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function theme(){return THEMES.find(t=>t.id===state.theme)||THEMES[0]}
+
+/* ---------- build editor ---------- */
+function hlRow(title,desc){
+  const d=document.createElement("div");d.className="hl-item";
+  d.innerHTML=`<div class="row"><span class="hl-num"></span>
+    <input type="text" class="hl-title" maxlength="18" placeholder="高光标题，比如：考研上岸！" value="${esc(title||"")}">
+    <button class="icon-btn hl-del" title="删除这一条">✕</button></div>
+    <input type="text" class="hl-desc" maxlength="40" placeholder="一句话细节（可选）" value="${esc(desc||"")}" style="margin-top:8px">`;
+  d.querySelector(".hl-del").onclick=()=>{if($$("#hlList .hl-item").length<=1){toast("至少留一个高光时刻哦",1);return}d.remove();renumber();render()};
+  d.querySelectorAll("input").forEach(i=>i.addEventListener("input",render));
+  return d;
+}
+function renumber(){$$("#hlList .hl-num").forEach((n,i)=>n.textContent=i+1)}
+function buildStats(){
+  $("#statList").innerHTML=[0,1,2].map(i=>`<div class="row" style="margin-bottom:8px">
+    <input type="text" class="stat-val" maxlength="8" placeholder="数字" style="flex:.7">
+    <input type="text" class="stat-lab" maxlength="10" placeholder="标签，比如：读完的书"></div>`).join("");
+  $$("#statList input").forEach(i=>i.addEventListener("input",render));
+}
+function buildThemes(){
+  $("#themes").innerHTML=THEMES.map(t=>`<div class="theme${t.id===state.theme?" on":""}" data-id="${t.id}" title="${t.name}"
+    style="background:linear-gradient(140deg,${t.c1},${t.c2} 55%,${t.c3})"><i>${t.name}</i></div>`).join("");
+  $$(".theme").forEach(el=>el.onclick=()=>{state.theme=el.dataset.id;buildThemes();render()});
+}
+function buildPresets(){
+  $("#presets").innerHTML=PRESETS.map((p,i)=>`<button class="preset" data-i="${i}">${p.label}<span>${p.sub}</span></button>`).join("");
+  $$(".preset").forEach(b=>b.onclick=()=>{applyData(structuredClone(PRESETS[+b.dataset.i].data));toast("已载入「"+PRESETS[+b.dataset.i].label+"」示例，改成你的吧")});
+}
+function collect(){
+  return {nick:$("#nick").value.trim(),tone:$("#tone").value,headline:$("#headline").value.trim(),
+    kw:$$(".kw").map(i=>i.value.trim()).filter(Boolean),
+    hl:$$("#hlList .hl-item").map(d=>[d.querySelector(".hl-title").value.trim(),d.querySelector(".hl-desc").value.trim()]).filter(h=>h[0]),
+    stats:$$("#statList .row").map(r=>[r.querySelector(".stat-val").value.trim(),r.querySelector(".stat-lab").value.trim()]).filter(s=>s[0]&&s[1]),
+    wish:$("#wish").value.trim(),theme:state.theme};
+}
+function applyData(d){
+  $("#nick").value=d.nick||"";$("#tone").value=d.tone||"genki";$("#headline").value=d.headline||"";
+  $$(".kw").forEach((i,idx)=>i.value=(d.kw||[])[idx]||"");
+  $("#hlList").innerHTML="";(d.hl&&d.hl.length?d.hl:[["",""]]).slice(0,4).forEach(h=>$("#hlList").appendChild(hlRow(h[0],h[1])));renumber();
+  buildStats();$$("#statList .row").forEach((r,idx)=>{const s=(d.stats||[])[idx];if(s){r.querySelector(".stat-val").value=s[0];r.querySelector(".stat-lab").value=s[1]}});
+  $("#wish").value=d.wish||"";state.theme=d.theme||"sunset";buildThemes();render();
+}
+
+/* ---------- render poster ---------- */
+function render(){
+  const d=collect(),t=theme();
+  $("#poster").classList.toggle("compact",d.hl.length>=4||(d.headline||"").length>15);
+  $("#posterBg").style.background=`linear-gradient(155deg,${t.c1} 0%,${t.c2} 52%,${t.c3} 115%)`;
+  $("#pWho").textContent=(d.nick||"我")+"的年度高光";
+  $("#pHeadline").textContent=d.headline||"今年，我把日子过成了想要的样子";
+  $("#pChips").innerHTML=(d.kw.length?d.kw:["勇敢","出发","闪耀"]).map(k=>`<span class="chip" style="color:${t.ink}"># ${esc(k)}</span>`).join("");
+  $("#pHighlights").innerHTML=(d.hl.length?d.hl:[["写下你的第一个高光","在左边填一填，这里立刻变样"]])
+    .map((h,i)=>`<div class="hl-card"><span class="n" style="color:${t.ink}">${i+1}</span><div><b>${esc(h[0])}</b>${h[1]?`<p>${esc(h[1])}</p>`:""}</div></div>`).join("");
+  $("#pStats").innerHTML=(d.stats.length?d.stats:[["365","认真生活的天"],["1","个闪闪发光的我"],["∞","明年的可能"]]).slice(0,3)
+    .map(s=>`<div class="stat"><b>${esc(s[0])}</b><span>${esc(s[1])}</span></div>`).join("");
+  $("#pWish").textContent=d.wish||"把日子过得更闪亮一点";
+  $("#pWish").style.color="#221a33";
+  $("#wishArr").style.background=`linear-gradient(92deg,${t.c1},${t.c2})`;
+  const now=new Date();$("#pDate").textContent=now.getFullYear()+"."+String(now.getMonth()+1).padStart(2,"0")+"."+String(now.getDate()).padStart(2,"0");
+}
+/* ---------- copy engine (local rules, no cloud AI) ---------- */
+function genHeadline(){
+  const d=collect(),pool=HEADLINES[d.tone]||HEADLINES.genki;
+  const k=d.kw[0]||"热爱";let s=pool[Math.floor(Math.random()*pool.length)];
+  s=s.replace("{k}",k).replace("{ k }",k);
+  if(s===$("#headline").value&&pool.length>1)s=pool[(pool.indexOf(pool.find(p=>p.replace("{k}",k)===s))+1)%pool.length].replace("{k}",k);
+  $("#headline").value=s;render();toast("文案引擎换了一句，不喜欢再点一次");
+}
+function genShare(){
+  const d=collect();
+  if(!d.hl.length){toast("先写至少一个高光时刻，文案才有料",1);return}
+  const tags=["#年度总结","#2026回顾","#我的年度高光",...d.kw.map(k=>"#"+k)].join(" ");
+  const lines=[`✨ ${d.headline||"我的 2026 年度高光"}`,"",
+    ...d.hl.map((h,i)=>`${["①","②","③","④"][i]} ${h[0]}${h[1]?"——"+h[1]:""}`),"",
+    d.stats.length?"📊 今年的数字："+d.stats.map(s=>`${s[1]} ${s[0]}`).join(" · "):"",
+    d.wish?`🌟 2027：${d.wish}`:"","",
+    "谢谢 2026 的自己，明年继续闪闪发光。",tags].filter(x=>x!=="");
+  $("#shareText").value=lines.join("\n");$("#shareBox").style.display="block";
+  $("#shareBox").scrollIntoView({behavior:"smooth",block:"nearest"});toast("分享文案生成好了，复制就能发");
+}
+/* ---------- canvas export 1080x1440 ---------- */
+function wrap(ctx,text,maxW){const out=[];let line="";for(const ch of text){if(ctx.measureText(line+ch).width>maxW&&line){out.push(line);line=ch}else line+=ch}if(line)out.push(line);return out}
+function rr(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+async function exportPNG(){
+  const d=collect(),t=theme();
+  if(!d.nick&&!d.hl.length){toast("先填个昵称或高光时刻再导出吧",1);return}
+  const W=1080,H=1440,c=document.createElement("canvas");c.width=W;c.height=H;
+  const x=c.getContext("2d"),F='"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif';
+  const g=x.createLinearGradient(0,0,W*.7,H);g.addColorStop(0,t.c1);g.addColorStop(.52,t.c2);g.addColorStop(1,t.c3);
+  x.fillStyle=g;x.fillRect(0,0,W,H);
+  // soft light blobs (pre-rendered radial gradients, no blur filters)
+  [[W*.92,H*.02,520,.5],[W*.02,H*.98,640,.38]].forEach(([cx,cy,r,a])=>{
+    const rg=x.createRadialGradient(cx,cy,0,cx,cy,r);rg.addColorStop(0,`rgba(255,255,255,${a})`);rg.addColorStop(1,"rgba(255,255,255,0)");
+    x.fillStyle=rg;x.beginPath();x.arc(cx,cy,r,0,7);x.fill();});
+  x.strokeStyle="rgba(255,255,255,.5)";x.lineWidth=3;x.setLineDash([10,10]);
+  x.beginPath();x.arc(W*1.02,H*.34,190,0,7);x.stroke();x.beginPath();x.arc(W*.1,H*.15,100,0,7);x.stroke();x.setLineDash([]);
+  x.fillStyle="#fff";x.textBaseline="top";
+  x.font=`900 30px ${F}`;x.fillText("✦",70,120);x.font=`900 24px ${F}`;x.fillText("✦",W-110,H*.36);x.fillText("✦",56,H*.72);
+  const L=88,R=W-88;
+  // topline
+  rr(x,L,84,128,52,26);x.fillStyle="rgba(255,255,255,.22)";x.fill();x.strokeStyle="rgba(255,255,255,.6)";x.lineWidth=2.5;x.stroke();
+  x.fillStyle="#fff";x.font=`900 30px ${F}`;x.textAlign="center";x.fillText("2026",L+64,94);
+  x.textAlign="right";x.font=`900 27px ${F}`;x.fillText("Y E A R   I N   R E V I E W",R,96);x.textAlign="left";
+  let y=172;
+  x.font=`700 34px ${F}`;x.globalAlpha=.95;x.fillText((d.nick||"我")+"的年度高光",L,y);x.globalAlpha=1;y+=52;
+  const headText=d.headline||"今年，我把日子过成了想要的样子";
+  const headFont=headText.length>13?70:84;
+  x.font=`900 ${headFont}px ${F}`;
+  const hl=wrap(x,headText,state.photo?W*.62:R-L).slice(0,3);
+  hl.forEach(line=>{x.fillText(line,L,y);y+=headFont*1.18});y+=10;
+  // photo
+  if(state.photo){await new Promise(res=>{const img=new Image();img.onload=()=>{const s=230,cx=R-s/2,cy=300;
+    x.save();x.beginPath();x.arc(cx,cy,s/2,0,7);x.clip();
+    const sc=Math.max(s/img.width,s/img.height);x.drawImage(img,cx-img.width*sc/2,cy-img.height*sc/2,img.width*sc,img.height*sc);x.restore();
+    x.beginPath();x.arc(cx,cy,s/2,0,7);x.lineWidth=9;x.strokeStyle="#fff";x.stroke();res()};img.onerror=res;img.src=state.photo})}
+  // chips
+  let cx=L;x.font=`900 32px ${F}`;
+  (d.kw.length?d.kw:["勇敢","出发","闪耀"]).forEach((k,i)=>{
+    const label="# "+k,w=x.measureText(label).width+52;
+    x.save();x.translate(cx+w/2,y+30);x.rotate([-0.05,0.035,-0.026][i%3]);
+    rr(x,-w/2,-30,w,60,30);x.fillStyle="#fff";x.shadowColor="rgba(0,0,0,.2)";x.shadowBlur=16;x.shadowOffsetY=6;x.fill();
+    x.shadowBlur=0;x.shadowOffsetY=0;x.fillStyle=t.ink;x.textAlign="center";x.fillText(label,0,-17);x.restore();x.textAlign="left";cx+=w+20;});
+  y+=96;
+  // highlights fill the space above stats; stats pinned above wish
+  const wy=H-238, statsY=wy-150;
+  const items=(d.hl.length?d.hl:[["写下你的第一个高光",""]]).slice(0,4);
+  const gap=18, cardH=Math.max(104,Math.min(168,(statsY-22-y-gap*(items.length-1))/items.length));
+  for(let i=0;i<items.length;i++){
+    const [title,desc]=items[i];
+    rr(x,L,y,R-L,cardH,34);x.fillStyle="rgba(255,255,255,.17)";x.fill();x.strokeStyle="rgba(255,255,255,.45)";x.lineWidth=2.5;x.stroke();
+    const midY=y+cardH/2;
+    rr(x,L+26,midY-29,58,58,18);x.fillStyle="#fff";x.fill();x.fillStyle=t.ink;x.font=`900 32px ${F}`;x.textAlign="center";x.fillText(String(i+1),L+55,midY-17);x.textAlign="left";
+    x.fillStyle="#fff";x.font=`900 37px ${F}`;
+    x.fillText(title,L+112,desc?midY-44:midY-19);
+    if(desc){x.font=`500 28px ${F}`;x.globalAlpha=.93;
+      wrap(x,desc,R-L-150).slice(0,1).forEach(line=>x.fillText(line,L+112,midY+8));x.globalAlpha=1}
+    y+=cardH+gap;
+  }
+  // stats
+  const stats=(d.stats.length?d.stats:[["365","认真生活的天"],["1","个闪闪发光的我"],["∞","明年的可能"]]).slice(0,3);
+  const sw=(R-L-24)/3;
+  stats.forEach((s,i)=>{const sx=L+i*(sw+12);
+    rr(x,sx,statsY,sw,128,34);x.fillStyle="rgba(0,0,0,.15)";x.fill();x.strokeStyle="rgba(255,255,255,.35)";x.lineWidth=2.5;x.stroke();
+    x.fillStyle="#fff";x.textAlign="center";x.font=`900 56px ${F}`;x.fillText(s[0],sx+sw/2,statsY+16);
+    x.font=`700 27px ${F}`;x.globalAlpha=.94;x.fillText(s[1],sx+sw/2,statsY+86);x.globalAlpha=1;x.textAlign="left";});
+  // wish footer pinned to bottom
+  rr(x,L,wy,R-L,104,34);x.fillStyle="#fff";x.shadowColor="rgba(0,0,0,.22)";x.shadowBlur=26;x.shadowOffsetY=10;x.fill();x.shadowBlur=0;x.shadowOffsetY=0;
+  const wg=x.createLinearGradient(L,wy,L+170,wy);wg.addColorStop(0,t.c1);wg.addColorStop(1,t.c2);
+  rr(x,L+24,wy+26,150,52,18);x.fillStyle=wg;x.fill();x.fillStyle="#fff";x.font=`900 30px ${F}`;x.textAlign="center";x.fillText("2027 →",L+99,wy+36);x.textAlign="left";
+  x.fillStyle="#221a33";x.font=`800 34px ${F}`;
+  wrap(x,d.wish||"把日子过得更闪亮一点",R-L-230).slice(0,2).forEach((line,j)=>x.fillText(line,L+200,wy+24+j*44));
+  x.fillStyle="rgba(255,255,255,.92)";x.font=`700 23px ${F}`;x.fillText("Y E A R   G L O W",L,H-96);
+  x.textAlign="right";x.fillText($("#pDate").textContent,R,H-96);x.textAlign="left";
+  const a=document.createElement("a");
+  a.download=`yearglow-2026-${d.nick||"me"}.png`;a.href=c.toDataURL("image/png");a.click();
+  toast("海报导出成功，去发小红书吧 ✦");
+}
+/* ---------- history (localStorage) ---------- */
+const HKEY="yearglow-history-v1";
+function loadHistory(){try{return JSON.parse(localStorage.getItem(HKEY))||[]}catch(e){return[]}}
+function renderHistory(){
+  const list=loadHistory(),box=$("#history");
+  if(!list.length){box.innerHTML=`<div class="empty">还没有保存过海报<br>做好一张，点「保存到我的历史」就会出现在这里</div>`;return}
+  box.innerHTML=list.map((h,i)=>{const t=THEMES.find(x=>x.id===h.data.theme)||THEMES[0];
+    return `<div class="hist-item"><span class="hist-dot" style="background:linear-gradient(140deg,${t.c1},${t.c2},${t.c3})"></span>
+    <div style="flex:1;min-width:0"><b>${esc(h.data.nick||"我")} · ${esc(h.data.headline||"年度高光")}</b><small>${esc(h.at)} · ${t.name}</small></div>
+    <button class="btn ghost mini" data-load="${i}">载入</button><button class="icon-btn" data-del="${i}" title="删除">✕</button></div>`}).join("");
+  box.querySelectorAll("[data-load]").forEach(b=>b.onclick=()=>{applyData(structuredClone(list[+b.dataset.load].data));window.scrollTo({top:0,behavior:"smooth"});toast("已载入历史海报")});
+  box.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{const l=loadHistory();l.splice(+b.dataset.del,1);localStorage.setItem(HKEY,JSON.stringify(l));renderHistory();toast("已删除这条历史")});
+}
+/* ---------- wire up ---------- */
+["nick","headline","wish"].forEach(id=>$("#"+id).addEventListener("input",render));
+$$(".kw").forEach(i=>i.addEventListener("input",render));
+$("#tone").addEventListener("change",genHeadline);
+$("#regen").onclick=genHeadline;
+$("#kwDice").onclick=()=>{const pool=[...KW_POOL].sort(()=>Math.random()-.5);$$(".kw").forEach((i,idx)=>i.value=pool[idx]);render();toast("抽了三个关键词，不喜欢再抽")};
+$("#addHl").onclick=()=>{if($$("#hlList .hl-item").length>=4){toast("最多 4 个高光，海报才不挤",1);return}
+  $("#hlList").appendChild(hlRow("",""));renumber();render();$$("#hlList .hl-title").at(-1).focus()};
+$("#hlDice").onclick=()=>{const used=$$("#hlList .hl-title").map(i=>i.value);
+  const pool=HL_POOL.filter(h=>!used.includes(h[0]));const pick=pool[Math.floor(Math.random()*pool.length)]||HL_POOL[0];
+  const empty=$$("#hlList .hl-item").find(d=>!d.querySelector(".hl-title").value);
+  if(empty){empty.querySelector(".hl-title").value=pick[0];empty.querySelector(".hl-desc").value=pick[1]}
+  else if($$("#hlList .hl-item").length<4){$("#hlList").appendChild(hlRow(pick[0],pick[1]));renumber()}
+  else{toast("已经 4 个啦，先删一个再抽",1);return}
+  render();toast("抽到一条灵感，改成你自己的故事")};
+$("#photo").addEventListener("change",e=>{const f=e.target.files[0];if(!f)return;
+  if(!f.type.startsWith("image/")){toast("请选择图片文件",1);return}
+  const r=new FileReader();r.onload=()=>{state.photo=r.result;const img=$("#photoImg");img.src=r.result;img.style.display="block";
+    $("#photoClear").style.display="";toast("照片已加上，只在本机处理")};r.readAsDataURL(f)});
+$("#photoClear").onclick=()=>{state.photo=null;$("#photoImg").style.display="none";$("#photo").value="";$("#photoClear").style.display="none";toast("照片已移除")};
+$("#smooth").addEventListener("change",e=>{$("#poster").classList.toggle("anim",!e.target.checked);
+  toast(e.target.checked?"流畅模式已开：动画关闭":"动画已恢复")});
+$("#exportBtn").onclick=()=>exportPNG().catch(()=>toast("导出失败，换个浏览器试试",1));
+$("#shareBtn").onclick=genShare;
+$("#copyShare").onclick=async()=>{try{await navigator.clipboard.writeText($("#shareText").value);toast("文案已复制，去粘贴吧")}
+  catch(e){$("#shareText").select();document.execCommand("copy");toast("文案已复制，去粘贴吧")}};
+$("#saveBtn").onclick=()=>{const d=collect();if(!d.hl.length){toast("先写至少一个高光时刻再保存",1);return}
+  const list=loadHistory();list.unshift({at:new Date().toLocaleString("zh-CN",{hour12:false}),data:d});
+  try{localStorage.setItem(HKEY,JSON.stringify(list.slice(0,20)))}catch(e){toast("本地存储满了，删几条历史再试",1);return}
+  renderHistory();toast("已保存到我的历史 ♥")};
+/* FPS self-check (honest perf note) */
+(function(){let frames=0;const t0=performance.now();
+  function tick(now){frames++;if(now-t0<2000)requestAnimationFrame(tick);
+    else{const fps=Math.round(frames/((now-t0)/1000));
+      $("#perfNote").textContent=`本机实测约 ${fps} FPS · 动画仅 transform/opacity`}}
+  requestAnimationFrame(tick)})();
+buildPresets();buildThemes();applyData(structuredClone(PRESETS[0].data));renderHistory();
+</script>
+</body>
+</html>
